@@ -1,0 +1,1 @@
+FROM supabase/postgres:17.6.1.136
