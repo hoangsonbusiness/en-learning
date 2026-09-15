@@ -1,9 +1,9 @@
 import express from 'express';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
-import { createApp } from './app';
-import { config } from './config';
-import { closeDatabase, initializeDatabase } from './db';
+import { createApp } from './app.js';
+import { config } from './config.js';
+import { closeDatabase, initializeDatabase } from './db.js';
 
 async function start(): Promise<void> {
   await initializeDatabase();

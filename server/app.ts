@@ -1,9 +1,9 @@
 import bcrypt from 'bcryptjs';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { clearSessionCookie, currentAdmin, requireAdmin, setSessionCookie } from './auth';
-import { pool } from './db';
-import { insertVocabularyRows, validateImportBody } from './import-vocabulary';
+import { clearSessionCookie, currentAdmin, requireAdmin, setSessionCookie } from './auth.js';
+import { pool } from './db.js';
+import { insertVocabularyRows, validateImportBody } from './import-vocabulary.js';
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_FAILURES = 5;

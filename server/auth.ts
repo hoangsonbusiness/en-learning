@@ -1,7 +1,7 @@
 import type { CookieOptions, NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { config } from './config';
-import { pool } from './db';
+import { config } from './config.js';
+import { pool } from './db.js';
 
 export const SESSION_COOKIE = 'vstep_admin_session';
 
