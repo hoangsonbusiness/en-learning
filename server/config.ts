@@ -1,4 +1,5 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+dotenv.config({ path: ['.env.local', '.env'], quiet: true });
 
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -17,12 +18,6 @@ if (isProduction && authSecret.length < 32) {
   throw new Error('AUTH_SECRET must contain at least 32 characters in production.');
 }
 
-const databaseSsl = process.env.DATABASE_SSL === 'true';
-const databaseCaCertificate = process.env.DATABASE_CA_CERT?.replace(/\\n/g, '\n').trim();
-if (isProduction && databaseSsl && !databaseCaCertificate) {
-  throw new Error('DATABASE_CA_CERT is required when DATABASE_SSL=true in production.');
-}
-
 const cookieSecure = process.env.COOKIE_SECURE
   ? process.env.COOKIE_SECURE === 'true'
   : isProduction;
@@ -30,11 +25,6 @@ const cookieSecure = process.env.COOKIE_SECURE
 export const config = {
   port: Number(process.env.PORT || 3000),
   isProduction,
-  databaseUrl:
-    process.env.DATABASE_URL ||
-    'postgresql://postgres:local-postgres-password@127.0.0.1:54322/postgres',
-  databaseSsl,
-  databaseCaCertificate,
   authSecret,
   cookieSecure,
   adminEmail: (process.env.ADMIN_EMAIL?.trim() || (isProduction ? '' : 'admin@local.test')).toLowerCase(),

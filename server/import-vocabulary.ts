@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { DatabasePool } from './db.js';
 
 export interface VocabularyImportRow {
   excelRow: number;
@@ -152,63 +152,32 @@ export function validateImportBody(body: unknown): {
   return { rows, errors };
 }
 
-export async function insertVocabularyRows(
-  database: Pool,
-  rows: VocabularyImportRow[],
-): Promise<number> {
+export async function insertVocabularyRows(database: DatabasePool, rows: VocabularyImportRow[]): Promise<number> {
   const client = await database.connect();
   try {
     await client.query('BEGIN');
-    await client.query(
-      `
-        WITH payload AS (
-          SELECT imported.topic, entry.position
-          FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS entry(value, position)
-          CROSS JOIN LATERAL jsonb_to_record(entry.value) AS imported(topic text)
-        ), unique_topics AS (
-          SELECT DISTINCT ON (lower(topic)) topic, position
-          FROM payload
-          ORDER BY lower(topic), position
-        )
-        INSERT INTO public.topics (name)
-        SELECT unique_topics.topic
-        FROM unique_topics
-        ORDER BY unique_topics.position
-        ON CONFLICT (lower(name)) DO NOTHING
-      `,
-      [JSON.stringify(rows)],
-    );
-    const result = await client.query(
-      `
-        WITH payload AS (
-          SELECT imported.topic,
-                 imported.english,
-                 imported.vietnamese,
-                 imported.notes,
-                 entry.position
-          FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS entry(value, position)
-          CROSS JOIN LATERAL jsonb_to_record(entry.value)
-            AS imported(topic text, english text, vietnamese text, notes text)
-        )
-        INSERT INTO public.vocabulary_items (
-          topic_id,
-          english_text,
-          vietnamese_meaning,
-          note
-        )
-        SELECT topic.id, payload.english, payload.vietnamese, payload.notes
-        FROM payload
-        JOIN public.topics AS topic ON lower(topic.name) = lower(payload.topic)
-        ORDER BY payload.position
-      `,
-      [JSON.stringify(rows)],
-    );
+    const topics = new Map<string, string>();
+    for (const row of rows) {
+      const key = row.topic.toLowerCase();
+      if (topics.has(key)) continue;
+      await client.query('INSERT INTO topics (name) VALUES (?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)', [row.topic]);
+      const result = await client.query<{ id: string }>('SELECT id FROM topics WHERE name = ?', [row.topic]);
+      if (!result.rows[0]) throw new Error('Unable to resolve imported topic.');
+      topics.set(key, result.rows[0].id);
+    }
+    let inserted = 0;
+    for (let offset = 0; offset < rows.length; offset += 250) {
+      const batch = rows.slice(offset, offset + 250);
+      const result = await client.query(
+        'INSERT INTO vocabulary_items (topic_id, english_text, vietnamese_meaning, note) VALUES ' + batch.map(() => '(?, ?, ?, ?)').join(', '),
+        batch.flatMap(row => [topics.get(row.topic.toLowerCase()), row.english, row.vietnamese, row.notes]),
+      );
+      inserted += result.rowCount;
+    }
     await client.query('COMMIT');
-    return result.rowCount || 0;
+    return inserted;
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
-  } finally {
-    client.release();
-  }
+  } finally { client.release(); }
 }

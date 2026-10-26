@@ -38,9 +38,9 @@ export function createApp() {
         vocabulary_count: string;
       }>(
         `
-          SELECT topic.id, topic.name, count(vocabulary.id)::text AS vocabulary_count
-          FROM public.topics AS topic
-          LEFT JOIN public.vocabulary_items AS vocabulary ON vocabulary.topic_id = topic.id
+          SELECT topic.id, topic.name, count(vocabulary.id) AS vocabulary_count
+          FROM topics AS topic
+          LEFT JOIN vocabulary_items AS vocabulary ON vocabulary.topic_id = topic.id
           GROUP BY topic.id, topic.name
           ORDER BY lower(topic.name), topic.id
         `,
@@ -77,10 +77,10 @@ export function createApp() {
       }>(
         `
           SELECT id, english_text, vietnamese_meaning, note
-          FROM public.vocabulary_items
-          WHERE topic_id = $1 AND id > $2
+          FROM vocabulary_items
+          WHERE topic_id = ? AND id > ?
           ORDER BY id ASC
-          LIMIT $3
+          LIMIT ?
         `,
         [topicId, after, limit],
       );
@@ -133,7 +133,7 @@ export function createApp() {
         email: string;
         password_hash: string;
       }>(
-        `SELECT id, email, password_hash FROM public.app_users WHERE email = $1 AND role = 'admin'`,
+        `SELECT id, email, password_hash FROM app_users WHERE email = ? AND role = 'admin'`,
         [email],
       );
       const user = result.rows[0];

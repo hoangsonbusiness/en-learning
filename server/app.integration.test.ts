@@ -21,13 +21,13 @@ function vercelAdapter(requestMessage: IncomingMessage, response: ServerResponse
 }
 
 async function vocabularyCount(): Promise<number> {
-  const result = await pool.query<{ count: string }>('SELECT count(*) FROM public.vocabulary_items');
+  const result = await pool.query<{ count: string }>('SELECT count(*) FROM vocabulary_items');
   return Number(result.rows[0].count);
 }
 
 async function findTopicId(name: string): Promise<number> {
   const result = await pool.query<{ id: string }>(
-    'SELECT id FROM public.topics WHERE lower(name) = lower($1)',
+    'SELECT id FROM topics WHERE lower(name) = lower(?)',
     [name],
   );
   if (!result.rows[0]) throw new Error(`Topic not found: ${name}`);
@@ -44,23 +44,28 @@ async function loginAsAdmin() {
 }
 
 beforeAll(async () => {
+  if (!process.env.TEST_MYSQL_URL || !process.env.TEST_MYSQL_CA_CERT) throw new Error('A dedicated TEST_MYSQL_URL and TEST_MYSQL_CA_CERT are required.');
   await initializeDatabase();
+  const seed = await pool.query('SELECT 1 FROM topics WHERE name = ?', ['Education']);
+  if (!seed.rowCount) await insertVocabularyRows(pool, [{
+    excelRow: 2, topic: 'Education', english: "How's everything going?", vietnamese: 'Mọi việc thế nào rồi?', notes: null,
+  }]);
 });
 
 afterEach(async () => {
-  await pool.query('DELETE FROM public.vocabulary_items WHERE english_text LIKE $1', [`${testPrefix}%`]);
-  await pool.query('DELETE FROM public.topics WHERE name LIKE $1', [`${testPrefix}%`]);
+  await pool.query('DELETE FROM vocabulary_items WHERE english_text LIKE ?', [`${testPrefix}%`]);
+  await pool.query('DELETE FROM topics WHERE name LIKE ?', [`${testPrefix}%`]);
 });
 
 afterAll(async () => {
   await closeDatabase();
 });
 
-describe.sequential('local API with PostgreSQL', () => {
+describe.sequential('local API with MySQL', () => {
   it('lists public topics with their vocabulary counts', async () => {
     const response = await request(app).get('/api/topics').expect(200);
     expect(response.body.items).toContainEqual(
-      expect.objectContaining({ name: 'Education', vocabularyCount: 20 }),
+      expect.objectContaining({ name: 'Education', vocabularyCount: 1 }),
     );
     expect(response.body.items[0]).toEqual(
       expect.objectContaining({ id: expect.any(Number), name: expect.any(String) }),
@@ -79,7 +84,7 @@ describe.sequential('local API with PostgreSQL', () => {
       .get('/api/vocabulary')
       .query({ topicId: educationId })
       .expect(200);
-    expect(response.body.items.length).toBeGreaterThanOrEqual(20);
+    expect(response.body.items.length).toBeGreaterThanOrEqual(1);
     expect(response.body.items[0]).toEqual(
       expect.objectContaining({ english: "How's everything going?", vietnamese: 'Mọi việc thế nào rồi?' }),
     );
@@ -134,7 +139,7 @@ describe.sequential('local API with PostgreSQL', () => {
   it('paginates vocabulary with a stable id cursor inside one topic', async () => {
     const topic = `${testPrefix}Pagination`;
     const baseline = await pool.query<{ id: string }>(
-      'SELECT coalesce(max(id), 0)::text AS id FROM public.vocabulary_items',
+      'SELECT coalesce(max(id), 0) AS id FROM vocabulary_items',
     );
     await insertVocabularyRows(pool, [
       {
@@ -292,9 +297,9 @@ describe.sequential('local API with PostgreSQL', () => {
     }>(
       `
         SELECT vocabulary.english_text, vocabulary.note, topic.name AS topic_name
-        FROM public.vocabulary_items AS vocabulary
-        JOIN public.topics AS topic ON topic.id = vocabulary.topic_id
-        WHERE vocabulary.english_text LIKE $1
+        FROM vocabulary_items AS vocabulary
+        JOIN topics AS topic ON topic.id = vocabulary.topic_id
+        WHERE vocabulary.english_text LIKE ?
         ORDER BY vocabulary.english_text
       `,
       [`${testPrefix}%`],
@@ -304,13 +309,13 @@ describe.sequential('local API with PostgreSQL', () => {
       { english_text: `${testPrefix}two`, note: null, topic_name: topic },
     ]);
     const topicCount = await pool.query<{ count: string }>(
-      'SELECT count(*) FROM public.topics WHERE lower(name) = lower($1)',
+      'SELECT count(*) FROM topics WHERE lower(name) = lower(?)',
       [topic],
     );
     expect(Number(topicCount.rows[0].count)).toBe(1);
   });
 
-  it('rolls back both vocabulary and a newly-created topic when PostgreSQL rejects a row', async () => {
+  it('rolls back both vocabulary and a newly-created topic when MySQL rejects a row', async () => {
     const before = await vocabularyCount();
     const topic = `${testPrefix}Database Rollback`;
 
@@ -335,11 +340,11 @@ describe.sequential('local API with PostgreSQL', () => {
 
     expect(await vocabularyCount()).toBe(before);
     const partialRows = await pool.query(
-      'SELECT 1 FROM public.vocabulary_items WHERE english_text LIKE $1',
+      'SELECT 1 FROM vocabulary_items WHERE english_text LIKE ?',
       [`${testPrefix}db-%`],
     );
     expect(partialRows.rowCount).toBe(0);
-    const partialTopic = await pool.query('SELECT 1 FROM public.topics WHERE lower(name) = lower($1)', [
+    const partialTopic = await pool.query('SELECT 1 FROM topics WHERE lower(name) = lower(?)', [
       topic,
     ]);
     expect(partialTopic.rowCount).toBe(0);
@@ -366,83 +371,36 @@ describe.sequential('local API with PostgreSQL', () => {
 
   it('stores a required topic foreign key without import-storage tables', async () => {
     const columns = await pool.query<{ column_name: string; is_nullable: string }>(`
-      SELECT column_name, is_nullable
+      SELECT COLUMN_NAME AS column_name, IS_NULLABLE AS is_nullable
       FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = 'vocabulary_items'
+      WHERE table_schema = DATABASE() AND table_name = 'vocabulary_items'
       ORDER BY ordinal_position
     `);
-    expect(columns.rows.map((row) => row.column_name)).toEqual([
+    expect(columns.rows.map((row) => row.column_name).sort()).toEqual([
       'id',
       'english_text',
       'vietnamese_meaning',
       'note',
       'created_at',
       'topic_id',
-    ]);
+    ].sort());
     expect(columns.rows.find((row) => row.column_name === 'topic_id')?.is_nullable).toBe('NO');
 
     const foreignKey = await pool.query<{ target_table: string }>(`
-      SELECT confrelid::regclass::text AS target_table
-      FROM pg_constraint
-      WHERE conrelid = 'public.vocabulary_items'::regclass
-        AND conname = 'vocabulary_items_topic_id_fkey'
+      SELECT REFERENCED_TABLE_NAME AS target_table
+      FROM information_schema.KEY_COLUMN_USAGE
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vocabulary_items'
+        AND CONSTRAINT_NAME = 'vocabulary_items_topic_id_fkey'
     `);
     expect(foreignKey.rows).toEqual([{ target_table: 'topics' }]);
 
     const unwantedTables = await pool.query<{ table_name: string }>(`
-      SELECT table_name
+      SELECT TABLE_NAME AS table_name
       FROM information_schema.tables
-      WHERE table_schema = 'public'
+      WHERE table_schema = DATABASE()
         AND table_name IN ('import_jobs', 'import_batches', 'import_staging', 'import_errors')
     `);
     expect(unwantedTables.rows).toEqual([]);
-  });
-
-  it('enables RLS and removes Data API roles from every private app table', async () => {
-    const security = await pool.query<{
-      table_name: string;
-      rls_enabled: boolean;
-      anon_select: boolean;
-      authenticated_select: boolean;
-    }>(`
-      SELECT
-        c.relname AS table_name,
-        c.relrowsecurity AS rls_enabled,
-        has_table_privilege('anon', c.oid, 'SELECT') AS anon_select,
-        has_table_privilege('authenticated', c.oid, 'SELECT') AS authenticated_select
-      FROM pg_class c
-      JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public'
-        AND c.relname IN ('vocabulary_items', 'topics', 'app_users', 'schema_migrations')
-      ORDER BY c.relname
-    `);
-
-    expect(security.rows).toEqual([
-      {
-        table_name: 'app_users',
-        rls_enabled: true,
-        anon_select: false,
-        authenticated_select: false,
-      },
-      {
-        table_name: 'schema_migrations',
-        rls_enabled: true,
-        anon_select: false,
-        authenticated_select: false,
-      },
-      {
-        table_name: 'topics',
-        rls_enabled: true,
-        anon_select: false,
-        authenticated_select: false,
-      },
-      {
-        table_name: 'vocabulary_items',
-        rls_enabled: true,
-        anon_select: false,
-        authenticated_select: false,
-      },
-    ]);
   });
 
   it('returns 413 instead of 500 when an import payload exceeds the JSON limit', async () => {

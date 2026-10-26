@@ -76,7 +76,7 @@ export async function currentAdmin(request: Request): Promise<AdminSession | nul
   if (!session) return null;
 
   const result = await pool.query<{ id: string; email: string }>(
-    `SELECT id, email FROM public.app_users WHERE id = $1 AND role = 'admin'`,
+    `SELECT id, email FROM app_users WHERE id = ? AND role = 'admin'`,
     [session.userId],
   );
   const user = result.rows[0];

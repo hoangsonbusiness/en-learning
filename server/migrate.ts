@@ -1,7 +1,4 @@
-import 'dotenv/config';
-
-const directDatabaseUrl = process.env.DIRECT_DATABASE_URL?.trim();
-if (directDatabaseUrl) process.env.DATABASE_URL = directDatabaseUrl;
+import './config.js';
 
 const { closeDatabase, initializeDatabase } = await import('./db');
 

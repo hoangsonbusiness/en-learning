@@ -1,36 +1,5 @@
 name: vstep-master
-
 services:
-  db:
-    build:
-      context: ./db
-    image: vstep-supabase-postgres:17.6.1.136
-    restart: unless-stopped
-    environment:
-      POSTGRES_HOST: /var/run/postgresql
-      PGPORT: 5432
-      POSTGRES_PORT: 5432
-      PGPASSWORD: ${POSTGRES_PASSWORD:-local-postgres-password}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-postgres-password}
-      PGDATABASE: postgres
-      POSTGRES_DB: postgres
-      JWT_SECRET: ${SUPABASE_JWT_SECRET:-local-supabase-jwt-secret-at-least-32-characters}
-      JWT_EXP: 3600
-    command:
-      - postgres
-      - -c
-      - config_file=/etc/postgresql/postgresql.conf
-    ports:
-      - "127.0.0.1:54322:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - postgres_config:/etc/postgresql-custom
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres", "-h", "localhost"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
   vite:
     build:
       context: .
@@ -38,30 +7,17 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-local-postgres-password}@db:5432/postgres
-      DATABASE_SSL: "false"
-      AUTH_SECRET: ${AUTH_SECRET:-local-development-secret-change-before-deploying-123456}
+      MYSQL_URL: ${MYSQL_URL:?Set MYSQL_URL}
+      MYSQL_CA_CERT: ${MYSQL_CA_CERT:?Set MYSQL_CA_CERT to PEM content}
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET}
       COOKIE_SECURE: "false"
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@local.test}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe123!}
-    depends_on:
-      db:
-        condition: service_healthy
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
     ports:
       - "127.0.0.1:3000:3000"
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
-        ]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 20
       start_period: 20s
-
-volumes:
-  postgres_data:
-  postgres_config:
