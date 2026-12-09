@@ -192,9 +192,19 @@ export function createApp() {
     }
   });
 
-  app.get('/api/listening', async (_request, response, next) => {
+  app.get('/api/listening', async (request, response, next) => {
     try {
-      const episodes = await listEpisodes(pool);
+      const rawTopic = request.query.topicId;
+      const topicText = Array.isArray(rawTopic) ? rawTopic[0] : rawTopic;
+      let topicId: number | null = null;
+      if (typeof topicText === 'string' && topicText.trim() !== '') {
+        if (!/^\d+$/.test(topicText.trim())) {
+          response.status(400).json({ message: 'topicId không hợp lệ.' });
+          return;
+        }
+        topicId = Number(topicText.trim());
+      }
+      const episodes = await listEpisodes(pool, topicId);
       response.json({ items: episodes });
     } catch (error) {
       next(error);

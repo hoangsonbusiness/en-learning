@@ -293,7 +293,7 @@ export default function App() {
 
         <main className="min-h-[500px]">
           {activeTab === 'listen' ? (
-            <ListeningTab />
+            <ListeningTab topicId={selectedTopicId} />
           ) : activeTab === 'admin-login' && !admin ? (
             <AdminLoginTab
               onLogin={(user) => {

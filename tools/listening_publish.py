@@ -187,6 +187,18 @@ def main() -> None:
     api = ApiSession(args.site)
     api.login(email, password)
 
+    # Link the episode to the vocabulary topic of the same name so the listening tab
+    # follows the topic the learner picks (Flashcards / Dịch / Điền từ / Quiz / Nghe).
+    status, topics = api.call("/api/topics")
+    if status == 200 and isinstance(topics, dict):
+        wanted = payload["topic"].strip().lower()
+        match = next((t for t in topics.get("items", []) if str(t.get("name", "")).strip().lower() == wanted), None)
+        if match:
+            payload["topicId"] = match["id"]
+            print(f"topicId -> {match['id']} ({match['name']})")
+        else:
+            print(f"warning: chưa có topic tên '{payload['topic']}' — import cụm từ trước để đồng bộ chủ đề")
+
     status, body = api.call("/api/admin/listening", method="POST", payload=payload)
     if status == 201:
         print(f"episode created: id={body['id']} lines={body['lineCount']}")  # type: ignore[index]

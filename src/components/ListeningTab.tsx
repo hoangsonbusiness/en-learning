@@ -21,7 +21,7 @@ function findLineIndex(lines: ListeningLine[], timeMs: number): number {
   return -1;
 }
 
-export function ListeningTab() {
+export function ListeningTab({ topicId }: { topicId?: number | null }) {
   const [episodes, setEpisodes] = useState<ListeningEpisodeSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [detail, setDetail] = useState<ListeningEpisodeDetail | null>(null);
@@ -45,11 +45,13 @@ export function ListeningTab() {
 
   useEffect(() => {
     let current = true;
-    fetchListeningEpisodes()
+    setIsListLoading(true);
+    setListError('');
+    fetchListeningEpisodes(topicId)
       .then((items) => {
         if (!current) return;
         setEpisodes(items);
-        setSelectedId((previous) => previous ?? items[0]?.id ?? null);
+        setSelectedId((previous) => (items.some((item) => item.id === previous) ? previous : items[0]?.id ?? null));
       })
       .catch(() => {
         if (current) setListError('Không tải được danh sách bài nghe.');
@@ -60,7 +62,7 @@ export function ListeningTab() {
     return () => {
       current = false;
     };
-  }, []);
+  }, [topicId]);
 
   useEffect(() => {
     if (selectedId === null) return;
@@ -183,7 +185,9 @@ export function ListeningTab() {
   if (episodes.length === 0) {
     return (
       <div className="bg-yellow-100 rounded-2xl border-[3px] border-slate-900 shadow-[8px_8px_0_0_#0f172a] p-10 text-center font-bold">
-        Chưa có bài nghe nào. Bài podcast đầu tiên sẽ xuất hiện ở đây sau khi được duyệt.
+        {topicId
+          ? 'Chủ đề này chưa có bài nghe. Bài mới sẽ xuất hiện ở đây sau khi được duyệt.'
+          : 'Chưa có bài nghe nào. Bài podcast đầu tiên sẽ xuất hiện ở đây sau khi được duyệt.'}
       </div>
     );
   }

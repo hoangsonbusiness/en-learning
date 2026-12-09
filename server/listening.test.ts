@@ -121,6 +121,19 @@ describe('validateEpisodeBody', () => {
     expect(issueFields(validBody({ lines: [] }))).toContain('lines');
   });
 
+  it('nhận topicId hợp lệ (số hoặc chuỗi số) và mặc định null khi thiếu', () => {
+    expect(validateEpisodeBody(validBody({ topicId: 15 })).episode?.topicId).toBe(15);
+    expect(validateEpisodeBody(validBody({ topicId: '15' })).episode?.topicId).toBe(15);
+    expect(validateEpisodeBody(validBody()).episode?.topicId).toBeNull();
+    expect(validateEpisodeBody(validBody({ topicId: null })).episode?.topicId).toBeNull();
+  });
+
+  it('từ chối topicId không phải số nguyên dương', () => {
+    for (const topicId of [0, -3, 'abc', 1.5]) {
+      expect(issueFields(validBody({ topicId }))).toContain('topicId');
+    }
+  });
+
   it('từ chối câu vượt quá thời lượng audio', () => {
     const body = validBody({
       durationMs: 5000,

@@ -46,6 +46,7 @@ export interface ListeningEpisodeSummary {
   slug: string;
   title: string;
   topic: string;
+  topicId: number | null;
   level: string;
   audioUrl: string;
   audioBytes: number | null;

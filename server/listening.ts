@@ -13,6 +13,7 @@ export interface ListeningEpisodeInput {
   slug: string;
   title: string;
   topic: string;
+  topicId: number | null;
   level: string;
   audioUrl: string;
   audioBytes: number | null;
@@ -63,6 +64,16 @@ export function validateEpisodeBody(body: unknown): {
 
   const topic = trimmedString(payload.topic, 100);
   if (!topic) issues.push({ field: 'topic', message: 'Chủ đề bắt buộc, tối đa 100 ký tự.' });
+
+  let topicIdRaw: number | null = null;
+  if (payload.topicId !== undefined && payload.topicId !== null) {
+    const parsedTopicId = integerValue(payload.topicId);
+    if (parsedTopicId === null || parsedTopicId <= 0) {
+      issues.push({ field: 'topicId', message: 'topicId phải là số nguyên dương.' });
+    } else {
+      topicIdRaw = parsedTopicId;
+    }
+  }
 
   const level = payload.level === undefined ? 'A2-B1' : trimmedString(payload.level, 20);
   if (!level) issues.push({ field: 'level', message: 'Trình độ tối đa 20 ký tự.' });
@@ -133,6 +144,7 @@ export function validateEpisodeBody(body: unknown): {
       slug,
       title: title as string,
       topic: topic as string,
+      topicId: topicIdRaw,
       level: level as string,
       audioUrl,
       audioBytes: audioBytesRaw,
@@ -148,6 +160,7 @@ export interface ListeningEpisodeSummary {
   slug: string;
   title: string;
   topic: string;
+  topicId: number | null;
   level: string;
   audioUrl: string;
   audioBytes: number | null;
@@ -173,10 +186,19 @@ export async function insertEpisode(
   const client = await database.connect();
   try {
     await client.query('BEGIN');
+    // Link to the vocabulary topic row so the listening tab can follow the selected topic.
+    let topicId = episode.topicId;
+    if (topicId === null) {
+      const topicRow = await client.query<{ id: string }>(
+        'SELECT id FROM topics WHERE LOWER(name) = LOWER(?) LIMIT 1',
+        [episode.topic],
+      );
+      topicId = topicRow.rows[0] ? Number(topicRow.rows[0].id) : null;
+    }
     await client.query(
-      `INSERT INTO listening_episodes (slug, title, topic, level, audio_url, audio_bytes, duration_ms)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [episode.slug, episode.title, episode.topic, episode.level, episode.audioUrl,
+      `INSERT INTO listening_episodes (slug, title, topic, topic_id, level, audio_url, audio_bytes, duration_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [episode.slug, episode.title, episode.topic, topicId, episode.level, episode.audioUrl,
        episode.audioBytes, episode.durationMs],
     );
     // mysql2 returns a ResultSetHeader (no rows) for INSERT, so read the id from the same connection.
@@ -201,27 +223,35 @@ export async function insertEpisode(
   }
 }
 
-export async function listEpisodes(database: DatabasePool): Promise<ListeningEpisodeSummary[]> {
+export async function listEpisodes(
+  database: DatabasePool,
+  topicId: number | null = null,
+): Promise<ListeningEpisodeSummary[]> {
   const result = await database.query<{
-    id: string; slug: string; title: string; topic: string; level: string;
+    id: string; slug: string; title: string; topic: string; topic_id: string | null; level: string;
     audio_url: string; audio_bytes: number | string | null; duration_ms: string;
     line_count: string; created_at: Date | string;
   }>(
-    `SELECT episode.id, episode.slug, episode.title, episode.topic, episode.level,
+    `SELECT episode.id, episode.slug, episode.title, episode.topic, episode.topic_id, episode.level,
             episode.audio_url, episode.audio_bytes, episode.duration_ms,
             count(line.id) AS line_count, episode.created_at
      FROM listening_episodes AS episode
      LEFT JOIN listening_lines AS line ON line.episode_id = episode.id
      WHERE episode.published = 1
-     GROUP BY episode.id, episode.slug, episode.title, episode.topic, episode.level,
+       AND (? IS NULL
+            OR episode.topic_id = ?
+            OR (episode.topic_id IS NULL AND LOWER(episode.topic) = (SELECT LOWER(name) FROM topics WHERE id = ?)))
+     GROUP BY episode.id, episode.slug, episode.title, episode.topic, episode.topic_id, episode.level,
               episode.audio_url, episode.audio_bytes, episode.duration_ms, episode.created_at
      ORDER BY episode.created_at DESC, episode.id DESC`,
+    [topicId, topicId, topicId],
   );
   return result.rows.map((row) => ({
     id: Number(row.id),
     slug: row.slug,
     title: row.title,
     topic: row.topic,
+    topicId: row.topic_id === null ? null : Number(row.topic_id),
     level: row.level,
     audioUrl: row.audio_url,
     audioBytes: row.audio_bytes === null ? null : Number(row.audio_bytes),
@@ -236,10 +266,10 @@ export async function getEpisode(
   id: number,
 ): Promise<{ episode: ListeningEpisodeSummary; lines: ListeningLine[] } | null> {
   const episodeResult = await database.query<{
-    id: string; slug: string; title: string; topic: string; level: string;
+    id: string; slug: string; title: string; topic: string; topic_id: string | null; level: string;
     audio_url: string; audio_bytes: number | string | null; duration_ms: string; created_at: Date | string;
   }>(
-    `SELECT id, slug, title, topic, level, audio_url, audio_bytes, duration_ms, created_at
+    `SELECT id, slug, title, topic, topic_id, level, audio_url, audio_bytes, duration_ms, created_at
      FROM listening_episodes WHERE id = ? AND published = 1`,
     [id],
   );
@@ -261,6 +291,7 @@ export async function getEpisode(
       slug: row.slug,
       title: row.title,
       topic: row.topic,
+      topicId: row.topic_id === null ? null : Number(row.topic_id),
       level: row.level,
       audioUrl: row.audio_url,
       audioBytes: row.audio_bytes === null ? null : Number(row.audio_bytes),

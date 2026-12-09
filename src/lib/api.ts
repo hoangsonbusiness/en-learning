@@ -86,8 +86,9 @@ export async function importVocabulary(
   });
 }
 
-export async function fetchListeningEpisodes(): Promise<ListeningEpisodeSummary[]> {
-  const response = await request<{ items: ListeningEpisodeSummary[] }>('/api/listening');
+export async function fetchListeningEpisodes(topicId?: number | null): Promise<ListeningEpisodeSummary[]> {
+  const query = topicId ? `?topicId=${topicId}` : '';
+  const response = await request<{ items: ListeningEpisodeSummary[] }>(`/api/listening${query}`);
   return response.items;
 }
 
