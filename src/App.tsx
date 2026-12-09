@@ -34,6 +34,8 @@ const studyTabs = [
   { id: 'translate' as const, label: 'Dịch', icon: Languages, color: 'bg-pink-300' },
   { id: 'fillblank' as const, label: 'Điền từ', icon: Edit3, color: 'bg-violet-300' },
   { id: 'quiz' as const, label: 'Quiz', icon: CheckSquare, color: 'bg-yellow-300' },
+  // Listening belongs to the topic, like the other study tabs: same topic id, last position.
+  { id: 'listen' as const, label: 'Nghe', icon: Headphones, color: 'bg-orange-300' },
 ];
 
 export default function App() {
@@ -123,7 +125,6 @@ export default function App() {
 
   const tabs = useMemo(
     () => [
-      { id: 'listen' as const, label: 'Nghe', icon: Headphones, color: 'bg-orange-300' },
       ...(selectedTopic ? studyTabs : []),
       ...(admin
         ? [{ id: 'data' as const, label: 'Nhập Excel', icon: Database, color: 'bg-lime-300' }]
