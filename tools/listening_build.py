@@ -60,7 +60,8 @@ PAUSE_CLAUSE = 0.38
 PAUSE_TURN = {"A": 0.75, "B": 0.62}
 
 DEFAULT_REPO = "hoangsonbusiness/en-learning"
-MIN_MINUTES, MAX_MINUTES = 5.0, 7.0
+# Owner đã nới 09/12: gần 4 phút cũng ổn, không cần cứng 5-7.
+MIN_MINUTES, MAX_MINUTES = 4.0, 7.5
 OVERLAP_TOLERANCE_MS = 250
 
 
