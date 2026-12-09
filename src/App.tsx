@@ -9,6 +9,7 @@ import {
   CheckSquare,
   Database,
   Edit3,
+  Headphones,
   Languages,
   Layers,
   RefreshCw,
@@ -20,12 +21,13 @@ import { AdminLoginTab } from './components/AdminLoginTab';
 import { DataManagementTab } from './components/DataManagementTab';
 import { FillBlankTab } from './components/FillBlankTab';
 import { FlashcardTab } from './components/FlashcardTab';
+import { ListeningTab } from './components/ListeningTab';
 import { SituationalQuizTab } from './components/SituationalQuizTab';
 import { TranslationTab } from './components/TranslationTab';
 import { fetchCurrentAdmin, fetchTopics, fetchVocabulary, logoutAdmin } from './lib/api';
 import type { AdminUser, Topic, VocabItem } from './types';
 
-type TabId = 'flashcards' | 'translate' | 'fillblank' | 'quiz' | 'data' | 'admin-login';
+type TabId = 'listen' | 'flashcards' | 'translate' | 'fillblank' | 'quiz' | 'data' | 'admin-login';
 
 const studyTabs = [
   { id: 'flashcards' as const, label: 'Flashcards', icon: Layers, color: 'bg-cyan-300' },
@@ -121,6 +123,7 @@ export default function App() {
 
   const tabs = useMemo(
     () => [
+      { id: 'listen' as const, label: 'Nghe', icon: Headphones, color: 'bg-orange-300' },
       ...(selectedTopic ? studyTabs : []),
       ...(admin
         ? [{ id: 'data' as const, label: 'Nhập Excel', icon: Database, color: 'bg-lime-300' }]
@@ -289,7 +292,9 @@ export default function App() {
         )}
 
         <main className="min-h-[500px]">
-          {activeTab === 'admin-login' && !admin ? (
+          {activeTab === 'listen' ? (
+            <ListeningTab />
+          ) : activeTab === 'admin-login' && !admin ? (
             <AdminLoginTab
               onLogin={(user) => {
                 setAdmin(user);

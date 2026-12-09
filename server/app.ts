@@ -4,6 +4,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { clearSessionCookie, currentAdmin, requireAdmin, setSessionCookie } from './auth.js';
 import { pool } from './db.js';
 import { insertVocabularyRows, validateImportBody } from './import-vocabulary.js';
+import { deleteEpisode, getEpisode, insertEpisode, listEpisodes, validateEpisodeBody } from './listening.js';
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_FAILURES = 5;
@@ -186,6 +187,71 @@ export function createApp() {
 
       const inserted = await insertVocabularyRows(pool, validation.rows);
       response.status(201).json({ inserted });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/listening', async (_request, response, next) => {
+    try {
+      const episodes = await listEpisodes(pool);
+      response.json({ items: episodes });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/listening/:id', async (request, response, next) => {
+    try {
+      const idText = request.params.id;
+      const id = /^\d+$/.test(idText) ? Number(idText) : Number.NaN;
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        response.status(400).json({ message: 'Bài nghe không hợp lệ.' });
+        return;
+      }
+      const detail = await getEpisode(pool, id);
+      if (!detail) {
+        response.status(404).json({ message: 'Không tìm thấy bài nghe.' });
+        return;
+      }
+      response.json(detail);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/listening', requireAdmin, async (request, response, next) => {
+    try {
+      const validation = validateEpisodeBody(request.body);
+      if (!validation.episode) {
+        response.status(422).json({ message: 'Dữ liệu bài nghe chưa hợp lệ.', issues: validation.issues });
+        return;
+      }
+      const created = await insertEpisode(pool, validation.episode);
+      response.status(201).json(created);
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'ER_DUP_ENTRY') {
+        response.status(409).json({ message: 'Slug này đã tồn tại cho một bài nghe khác.' });
+        return;
+      }
+      next(error);
+    }
+  });
+
+  app.delete('/api/admin/listening/:id', requireAdmin, async (request, response, next) => {
+    try {
+      const idText = request.params.id;
+      const id = /^\d+$/.test(idText) ? Number(idText) : Number.NaN;
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        response.status(400).json({ message: 'Bài nghe không hợp lệ.' });
+        return;
+      }
+      const deleted = await deleteEpisode(pool, id);
+      if (!deleted) {
+        response.status(404).json({ message: 'Không tìm thấy bài nghe.' });
+        return;
+      }
+      response.status(204).end();
     } catch (error) {
       next(error);
     }

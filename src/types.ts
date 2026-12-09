@@ -30,3 +30,31 @@ export interface ImportError {
   code: string;
   message: string;
 }
+
+export interface ListeningLine {
+  id: number;
+  seq: number;
+  speaker: 'A' | 'B';
+  english: string;
+  vietnamese: string;
+  startMs: number;
+  endMs: number;
+}
+
+export interface ListeningEpisodeSummary {
+  id: number;
+  slug: string;
+  title: string;
+  topic: string;
+  level: string;
+  audioUrl: string;
+  audioBytes: number | null;
+  durationMs: number;
+  lineCount: number;
+  createdAt: string;
+}
+
+export interface ListeningEpisodeDetail {
+  episode: ListeningEpisodeSummary;
+  lines: ListeningLine[];
+}

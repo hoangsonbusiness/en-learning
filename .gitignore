@@ -8,3 +8,6 @@ coverage/
 .env*
 !.env.example
 .vite/
+tmp/
+.voice_rotation.json
+HANDOFF.md

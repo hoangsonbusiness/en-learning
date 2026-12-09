@@ -1,4 +1,12 @@
-import type { AdminUser, ImportError, Topic, VocabItem, VocabularyImportRow } from '../types';
+import type {
+  AdminUser,
+  ImportError,
+  ListeningEpisodeDetail,
+  ListeningEpisodeSummary,
+  Topic,
+  VocabItem,
+  VocabularyImportRow,
+} from '../types';
 
 interface ErrorPayload {
   message?: string;
@@ -76,4 +84,13 @@ export async function importVocabulary(
     method: 'POST',
     body: JSON.stringify({ rows }),
   });
+}
+
+export async function fetchListeningEpisodes(): Promise<ListeningEpisodeSummary[]> {
+  const response = await request<{ items: ListeningEpisodeSummary[] }>('/api/listening');
+  return response.items;
+}
+
+export async function fetchListeningEpisode(id: number): Promise<ListeningEpisodeDetail> {
+  return request<ListeningEpisodeDetail>(`/api/listening/${id}`);
 }
