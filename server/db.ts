@@ -81,6 +81,14 @@ async function ensureConfiguredAdmin(): Promise<void> {
 }
 
 
+let schemaInitialization: Promise<void> | undefined;
+// Serverless (api/index.ts) only needs the schema; the admin bootstrap below needs
+// ADMIN_EMAIL/ADMIN_PASSWORD which production deliberately does not keep in env.
+export function initializeSchema(): Promise<void> {
+  if (!schemaInitialization) schemaInitialization = runMigrations().catch(error => { schemaInitialization = undefined; throw error; });
+  return schemaInitialization;
+}
+
 let initialization: Promise<void> | undefined;
 export function initializeDatabase(): Promise<void> {
   if (!initialization) initialization = (async () => {

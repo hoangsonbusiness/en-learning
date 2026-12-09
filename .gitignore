@@ -11,3 +11,4 @@ coverage/
 tmp/
 .voice_rotation.json
 HANDOFF.md
+.vercel/
