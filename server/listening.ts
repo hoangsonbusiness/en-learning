@@ -311,6 +311,22 @@ export async function getEpisode(
   };
 }
 
+export async function getEpisodeAudioSource(
+  database: DatabasePool,
+  id: number,
+): Promise<{ audioUrl: string; audioBytes: number | null } | null> {
+  const result = await database.query<{ audio_url: string; audio_bytes: number | string | null }>(
+    'SELECT audio_url, audio_bytes FROM listening_episodes WHERE id = ? AND published = 1',
+    [id],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    audioUrl: row.audio_url,
+    audioBytes: row.audio_bytes === null ? null : Number(row.audio_bytes),
+  };
+}
+
 export async function deleteEpisode(database: DatabasePool, id: number): Promise<boolean> {
   const result = await database.query('DELETE FROM listening_episodes WHERE id = ?', [id]);
   return result.rowCount > 0;

@@ -1,10 +1,13 @@
 import bcrypt from 'bcryptjs';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { Readable } from 'node:stream';
 import { clearSessionCookie, currentAdmin, requireAdmin, setSessionCookie } from './auth.js';
 import { pool } from './db.js';
 import { insertVocabularyRows, validateImportBody } from './import-vocabulary.js';
-import { deleteEpisode, getEpisode, insertEpisode, listEpisodes, validateEpisodeBody } from './listening.js';
+import {
+  deleteEpisode, getEpisode, getEpisodeAudioSource, insertEpisode, listEpisodes, validateEpisodeBody,
+} from './listening.js';
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_FAILURES = 5;
@@ -12,6 +15,18 @@ const MAX_LOGIN_FAILURES = 5;
 interface LoginAttempt {
   failures: number;
   expiresAt: number;
+}
+
+// Audio is stored on GitHub Releases; those URLs answer with
+// `Content-Type: application/octet-stream` + attachment disposition and a cross-site
+// redirect, which some browsers refuse to play inside <audio>. Streaming it through
+// our own origin fixes playback and keeps Range support (seeking) working.
+function proxyAudioUrl(id: number): string {
+  return `/api/listening/${id}/audio`;
+}
+
+function withProxyAudio<T extends { id: number; audioUrl: string }>(episode: T): T {
+  return { ...episode, audioUrl: proxyAudioUrl(episode.id) };
 }
 
 export function createApp() {
@@ -205,9 +220,61 @@ export function createApp() {
         topicId = Number(topicText.trim());
       }
       const episodes = await listEpisodes(pool, topicId);
-      response.json({ items: episodes });
+      response.json({ items: episodes.map(withProxyAudio) });
     } catch (error) {
       next(error);
+    }
+  });
+
+  app.get('/api/listening/:id/audio', async (request, response, next) => {
+    const idText = request.params.id;
+    const id = /^\d+$/.test(idText) ? Number(idText) : Number.NaN;
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      response.status(400).json({ message: 'Bài nghe không hợp lệ.' });
+      return;
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25_000);
+    try {
+      const source = await getEpisodeAudioSource(pool, id);
+      if (!source) {
+        response.status(404).json({ message: 'Không tìm thấy bài nghe.' });
+        return;
+      }
+      const range = request.headers.range;
+      const upstream = await fetch(source.audioUrl, {
+        redirect: 'follow',
+        signal: controller.signal,
+        headers: range ? { Range: range } : undefined,
+      });
+      if (!upstream.ok && upstream.status !== 206) {
+        response.status(502).json({ message: 'Không tải được audio của bài nghe.' });
+        return;
+      }
+      response.status(upstream.status);
+      response.setHeader('Content-Type', 'audio/mpeg');
+      response.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+      response.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') ?? 'bytes');
+      for (const header of ['content-length', 'content-range'] as const) {
+        const value = upstream.headers.get(header);
+        if (value) response.setHeader(header, value);
+      }
+      if (!upstream.body) {
+        response.end();
+        return;
+      }
+      const body = Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]);
+      request.once('close', () => {
+        controller.abort();
+        body.destroy();
+      });
+      body.on('error', () => response.destroy());
+      body.pipe(response);
+    } catch (error) {
+      if (!response.headersSent) next(error);
+      else response.destroy();
+    } finally {
+      clearTimeout(timeout);
     }
   });
 
@@ -224,7 +291,7 @@ export function createApp() {
         response.status(404).json({ message: 'Không tìm thấy bài nghe.' });
         return;
       }
-      response.json(detail);
+      response.json({ ...detail, episode: withProxyAudio(detail.episode) });
     } catch (error) {
       next(error);
     }

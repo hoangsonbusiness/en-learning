@@ -244,7 +244,9 @@ def encode(wav: np.ndarray, out_path: str) -> None:
         subprocess.run([
             "ffmpeg", "-y", "-i", raw,
             "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
-            "-ac", "1", "-ar", str(SR), "-c:a", "libmp3lame", "-b:a", "96k",
+            # 64 kbps mono keeps 5-7 minute episodes under Vercel's 4.5 MB function
+            # response limit when streamed through /api/listening/:id/audio.
+            "-ac", "1", "-ar", str(SR), "-c:a", "libmp3lame", "-b:a", "64k",
             out_path,
         ], check=True, capture_output=True)
     except subprocess.CalledProcessError as error:
