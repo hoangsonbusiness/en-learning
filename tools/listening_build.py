@@ -127,8 +127,9 @@ def parse_script(path: str) -> dict:
 
     if pending is not None:
         fail("câu cuối cùng thiếu dòng VI: tương ứng")
-    if len(turns) < 10:
-        fail(f"hội thoại quá ngắn ({len(turns)} câu), cần ít nhất 10 câu cho bài 5-7 phút")
+    if len(turns) < 10 and not meta.get("allow_short"):
+        fail(f"hội thoại quá ngắn ({len(turns)} câu), cần ít nhất 10 câu cho bài 5-7 phút "
+             "(thêm '# allow_short: true' nếu chỉ render mẫu giọng)")
     if not phrases:
         fail("thiếu khối '# phrases' (english | vietnamese | notes)")
     for key in ("slug", "title", "topic"):
@@ -194,7 +195,12 @@ def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
 
 
-def render(lines: list[dict[str, str]], voice_map: dict[str, str], kokoro) -> tuple[np.ndarray, list[dict[str, int]]]:
+def render(
+    lines: list[dict[str, str]],
+    voice_map: dict[str, str],
+    kokoro,
+    speed_map: dict[str, float] | None = None,
+) -> tuple[np.ndarray, list[dict[str, int]]]:
     chunks: list[np.ndarray] = []
     samples = 0
     timings: list[dict[str, int]] = []
@@ -204,7 +210,7 @@ def render(lines: list[dict[str, str]], voice_map: dict[str, str], kokoro) -> tu
     for line in lines:
         speaker = line["speaker"]
         voice = voice_map[speaker]
-        base = SPEED[speaker]
+        base = (speed_map or SPEED)[speaker]
         line_start = samples
         sentences = split_sentences(line["en"])
         if not sentences:
@@ -321,6 +327,8 @@ def main() -> None:
     parser.add_argument("--repo", default=DEFAULT_REPO)
     parser.add_argument("--kind", default="podcast", choices=["podcast", "test"])
     parser.add_argument("--no-state", action="store_true", help="không ghi lịch sử xoay giọng")
+    parser.add_argument("--speed-a", type=float, default=SPEED["A"], help="tốc độ giọng A (mặc định 0.86)")
+    parser.add_argument("--speed-b", type=float, default=SPEED["B"], help="tốc độ giọng B (mặc định 0.89)")
     args = parser.parse_args()
 
     script = parse_script(args.script)
@@ -341,7 +349,8 @@ def main() -> None:
     from kokoro_onnx import Kokoro
     kokoro = Kokoro(KOKORO_MODEL, KOKORO_VOICES)
 
-    wav, timings = render(script["lines"], voice_map, kokoro)
+    wav, timings = render(script["lines"], voice_map, kokoro,
+                          {"A": args.speed_a, "B": args.speed_b})
 
     slug = script["meta"]["slug"]
     out_dir = os.path.join(args.out_dir, slug)
