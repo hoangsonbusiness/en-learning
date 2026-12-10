@@ -243,7 +243,7 @@ export async function listEpisodes(
             OR (episode.topic_id IS NULL AND LOWER(episode.topic) = (SELECT LOWER(name) FROM topics WHERE id = ?)))
      GROUP BY episode.id, episode.slug, episode.title, episode.topic, episode.topic_id, episode.level,
               episode.audio_url, episode.audio_bytes, episode.duration_ms, episode.created_at
-     ORDER BY episode.created_at DESC, episode.id DESC`,
+     ORDER BY episode.created_at ASC, episode.id ASC`,
     [topicId, topicId, topicId],
   );
   return result.rows.map((row) => ({
