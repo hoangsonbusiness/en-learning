@@ -41,7 +41,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
 
 export async function fetchTopics(): Promise<Topic[]> {
   const response = await request<{ items: Topic[] }>('/api/topics');
-  return response.items;
+  return Array.isArray(response?.items) ? response.items : [];
 }
 
 export async function fetchVocabulary(topicId: number, signal?: AbortSignal): Promise<VocabItem[]> {

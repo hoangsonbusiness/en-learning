@@ -153,6 +153,11 @@ export default function App() {
     setActiveTab('flashcards');
   };
 
+  // Bấm logo VSTEP Master để rời khu admin, về màn học của user.
+  const handleGoToStudy = () => {
+    setActiveTab('flashcards');
+  };
+
   const handleImported = async () => {
     await loadTopics();
     if (selectedTopicId !== null) setVocabularyRefresh((version) => version + 1);
@@ -242,9 +247,22 @@ export default function App() {
               className="text-5xl md:text-7xl font-black uppercase tracking-tighter text-white"
               style={{ WebkitTextStroke: '3px #0f172a', textShadow: '6px 6px 0 #0f172a' }}
             >
-              VSTEP <span className="text-yellow-300">Master</span>
+              <button
+                type="button"
+                onClick={handleGoToStudy}
+                title="Về trang học"
+                aria-label="Về trang học"
+                className="uppercase tracking-tighter hover:brightness-110 active:translate-y-0.5 transition-all cursor-pointer"
+              >
+                VSTEP <span className="text-yellow-300">Master</span>
+              </button>
             </h1>
           </div>
+          {isAdminView && (
+            <p className="mt-3 text-sm font-bold text-slate-700">
+              ← Bấm vào tên <span className="uppercase">VSTEP Master</span> để về trang học
+            </p>
+          )}
           <p className="mt-6 text-xl font-bold text-slate-800 bg-white inline-block px-6 py-2 rounded-full border-[3px] border-slate-900 shadow-[4px_4px_0_0_#0f172a]">
             Vừa học vừa chơi, sợ gì đánh rơi từ vựng! 🚀
           </p>
