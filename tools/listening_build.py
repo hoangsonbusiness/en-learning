@@ -47,8 +47,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 STATE_PATH = os.path.join(HERE, ".voice_rotation.json")
 
-KOKORO_MODEL = "/home/ast/venvs/kokoro-tts/models/kokoro-v1.0.onnx"
-KOKORO_VOICES = "/home/ast/venvs/kokoro-tts/models/voices-v1.0.bin"
+KOKORO_DIR = os.environ.get("KOKORO_DIR", "/home/ast/venvs/kokoro-tts")
+KOKORO_MODEL = os.path.join(KOKORO_DIR, "models", "kokoro-v1.0.onnx")
+KOKORO_VOICES = os.path.join(KOKORO_DIR, "models", "voices-v1.0.bin")
 
 # Voices approved by the owner; rotate the pair every episode.
 MALE_POOL = ["am_fenrir", "am_liam", "am_eric", "am_puck"]
