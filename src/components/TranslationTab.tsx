@@ -3,33 +3,55 @@ import { VocabItem } from '../types';
 import { checkAnswer } from '../utils';
 import { Button } from './Button';
 import { Card } from './Card';
-import { CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
+import { Pagination } from './Pagination';
+import { CheckCircle2, XCircle, ArrowRight, RotateCcw } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface Props {
   vocabData: VocabItem[];
 }
 
+type Status = 'idle' | 'correct' | 'incorrect' | 'revealed';
+
+interface AnswerEntry {
+  input: string;
+  status: Status;
+}
+
+const emptyEntry: AnswerEntry = { input: '', status: 'idle' };
+
 export function TranslationTab({ vocabData }: Props) {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [userInput, setUserInput] = useState('');
-  const [status, setStatus] = useState<'idle' | 'correct' | 'incorrect' | 'revealed'>('idle');
+  // Lưu câu trả lời theo từng câu để quay lại bằng nút ‹ vẫn thấy đúng trạng thái cũ.
+  const [answers, setAnswers] = useState<Record<number, AnswerEntry>>({});
 
   if (!vocabData || vocabData.length === 0) return <div className="text-center p-8">Chưa có dữ liệu.</div>;
-  const card = vocabData[currentIndex];
 
-  const handleCheck = () => { 
-    if (checkAnswer(userInput, card.english)) {
-      setStatus('correct');
-    } else {
-      setStatus('incorrect');
-    }
+  const total = vocabData.length;
+  const card = vocabData[currentIndex];
+  const { input: userInput, status } = answers[currentIndex] ?? emptyEntry;
+  const isLast = currentIndex === total - 1;
+
+  const updateEntry = (patch: Partial<AnswerEntry>) => {
+    setAnswers(prev => ({
+      ...prev,
+      [currentIndex]: { ...(prev[currentIndex] ?? emptyEntry), ...patch },
+    }));
   };
-  
-  const handleNext = () => { 
-    setUserInput(''); 
-    setStatus('idle'); 
-    setCurrentIndex(prev => (prev + 1) % vocabData.length); 
+
+  const handleCheck = () => {
+    updateEntry({ status: checkAnswer(userInput, card.english) ? 'correct' : 'incorrect' });
+  };
+
+  const goTo = (index: number) => {
+    if (index >= 0 && index < total) setCurrentIndex(index);
+  };
+
+  const handleNext = () => goTo(currentIndex + 1);
+
+  const restart = () => {
+    setAnswers({});
+    setCurrentIndex(0);
   };
 
   return (
@@ -38,7 +60,7 @@ export function TranslationTab({ vocabData }: Props) {
         <div className="flex justify-between items-center mb-8">
           <h3 className="font-black text-2xl text-slate-900 uppercase">Dịch sang tiếng Anh</h3>
           <span className="text-sm font-black bg-pink-300 text-slate-900 px-4 py-2 rounded-xl border-2 border-slate-900 shadow-[2px_2px_0_0_#0f172a]">
-            {currentIndex + 1} / {vocabData.length}
+            {currentIndex + 1} / {total}
           </span>
         </div>
 
@@ -51,8 +73,8 @@ export function TranslationTab({ vocabData }: Props) {
           <input 
             type="text" 
             value={userInput} 
-            onChange={(e) => { setUserInput(e.target.value); setStatus('idle'); }} 
-            onKeyDown={(e) => { if(e.key === 'Enter' && userInput.trim()) handleCheck(); }} 
+            onChange={(e) => updateEntry({ input: e.target.value, status: 'idle' })} 
+            onKeyDown={(e) => { if(e.key === 'Enter' && userInput.trim() && (status === 'idle' || status === 'incorrect')) handleCheck(); }} 
             placeholder="Nhập câu tiếng Anh..." 
             className={`w-full px-6 py-4 font-bold text-lg rounded-xl border-[3px] outline-none transition-colors shadow-[4px_4px_0_0_#0f172a] ${
               status === 'correct' ? 'border-lime-500 bg-lime-100' : 
@@ -75,7 +97,7 @@ export function TranslationTab({ vocabData }: Props) {
               <div className="flex items-center">
                 <XCircle className="mr-3 w-6 h-6" /> Oops, chưa đúng rồi!
               </div>
-              <button onClick={() => setStatus('revealed')} className="text-sm font-black uppercase underline decoration-2 underline-offset-4 hover:text-white transition-colors">
+              <button onClick={() => updateEntry({ status: 'revealed' })} className="text-sm font-black uppercase underline decoration-2 underline-offset-4 hover:text-white transition-colors">
                 Xem đáp án
               </button>
             </motion.div>
@@ -95,13 +117,26 @@ export function TranslationTab({ vocabData }: Props) {
               Kiểm tra
             </Button>
           )}
-          {(status === 'correct' || status === 'revealed') && (
+          {(status === 'correct' || status === 'revealed') && !isLast && (
             <Button variant="success" className="flex-1 text-lg py-4" onClick={handleNext}>
               Câu tiếp theo <ArrowRight className="w-5 h-5 ml-2" />
             </Button>
           )}
+          {(status === 'correct' || status === 'revealed') && isLast && (
+            <Button variant="success" className="flex-1 text-lg py-4" onClick={restart}>
+              Làm lại từ đầu <RotateCcw className="w-5 h-5 ml-2" />
+            </Button>
+          )}
         </div>
       </Card>
+
+      <Pagination
+        current={currentIndex + 1}
+        total={total}
+        onPrev={() => goTo(currentIndex - 1)}
+        onNext={handleNext}
+        className="mt-8"
+      />
     </div>
   );
 }

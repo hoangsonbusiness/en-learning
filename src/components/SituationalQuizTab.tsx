@@ -3,6 +3,7 @@ import { VocabItem } from '../types';
 import { generateQuizData } from '../utils';
 import { Button } from './Button';
 import { Card } from './Card';
+import { Pagination } from './Pagination';
 import { Check, X, RotateCcw, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -14,9 +15,8 @@ export function SituationalQuizTab({ vocabData }: Props) {
   const quizData = useMemo(() => generateQuizData(vocabData), [vocabData]);
   
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [isAnswered, setIsAnswered] = useState(false);
-  const [score, setScore] = useState(0);
+  // Đáp án chọn theo từng câu: quay lại bằng nút ‹ vẫn thấy lựa chọn cũ và không cộng điểm 2 lần.
+  const [answers, setAnswers] = useState<Record<number, number>>({});
   const [showResults, setShowResults] = useState(false);
 
   if (!vocabData || vocabData.length < 4) {
@@ -27,20 +27,24 @@ export function SituationalQuizTab({ vocabData }: Props) {
     );
   }
   
+  const total = quizData.length;
   const question = quizData[currentIndex];
+  const selectedOption = answers[currentIndex] ?? null;
+  const isAnswered = selectedOption !== null;
+  const score = Object.entries(answers).filter(([index, choice]) => quizData[Number(index)]?.correct === choice).length;
 
   const handleSelect = (index: number) => {
     if (isAnswered) return;
-    setSelectedOption(index);
-    setIsAnswered(true);
-    if (index === question.correct) setScore(prev => prev + 1);
+    setAnswers(prev => ({ ...prev, [currentIndex]: index }));
+  };
+
+  const goTo = (index: number) => {
+    if (index >= 0 && index < total) setCurrentIndex(index);
   };
 
   const handleNext = () => {
-    if (currentIndex < quizData.length - 1) {
-      setCurrentIndex(prev => prev + 1);
-      setSelectedOption(null);
-      setIsAnswered(false);
+    if (currentIndex < total - 1) {
+      goTo(currentIndex + 1);
     } else {
       setShowResults(true);
     }
@@ -48,9 +52,7 @@ export function SituationalQuizTab({ vocabData }: Props) {
 
   const resetQuiz = () => {
     setCurrentIndex(0); 
-    setSelectedOption(null); 
-    setIsAnswered(false); 
-    setScore(0); 
+    setAnswers({}); 
     setShowResults(false);
   };
 
@@ -63,11 +65,11 @@ export function SituationalQuizTab({ vocabData }: Props) {
             animate={{ scale: 1, rotate: 0 }} 
             className="text-8xl mb-8 inline-block drop-shadow-[4px_4px_0_#0f172a]"
           >
-            {score === quizData.length ? '🏆' : '🔥'}
+            {score === total ? '🏆' : '🔥'}
           </motion.div>
           <h2 className="text-4xl font-black text-slate-900 mb-4 uppercase">Hoàn thành!</h2>
           <div className="text-slate-900 mb-8 text-xl font-bold bg-lime-300 inline-block px-6 py-3 rounded-2xl border-4 border-slate-900 shadow-[4px_4px_0_0_#0f172a]">
-            Bạn đúng <strong className="text-3xl mx-2">{score}/{quizData.length}</strong> câu
+            Bạn đúng <strong className="text-3xl mx-2">{score}/{total}</strong> câu
           </div>
           <Button variant="primary" onClick={resetQuiz} className="w-full text-xl py-4">
             <RotateCcw className="mr-2" /> Chơi lại luôn
@@ -83,7 +85,7 @@ export function SituationalQuizTab({ vocabData }: Props) {
         <div className="flex justify-between items-center mb-8">
           <h3 className="font-black text-2xl text-slate-900 uppercase">Trắc nghiệm</h3>
           <span className="text-sm font-black bg-cyan-300 text-slate-900 px-4 py-2 rounded-xl border-2 border-slate-900 shadow-[2px_2px_0_0_#0f172a]">
-            Câu {currentIndex + 1} / {quizData.length}
+            Câu {currentIndex + 1} / {total}
           </span>
         </div>
         
@@ -133,12 +135,21 @@ export function SituationalQuizTab({ vocabData }: Props) {
           {isAnswered && (
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex justify-end mt-8">
               <Button variant="secondary" onClick={handleNext} className="text-lg py-4 px-8">
-                {currentIndex === quizData.length - 1 ? 'Xem kết quả' : 'Câu tiếp theo'} <ArrowRight className="ml-2 w-6 h-6" />
+                {currentIndex === total - 1 ? 'Xem kết quả' : 'Câu tiếp theo'} <ArrowRight className="ml-2 w-6 h-6" />
               </Button>
             </motion.div>
           )}
         </AnimatePresence>
       </Card>
+
+      <Pagination
+        current={currentIndex + 1}
+        total={total}
+        onPrev={() => goTo(currentIndex - 1)}
+        onNext={handleNext}
+        nextDisabled={currentIndex === total - 1}
+        className="mt-8"
+      />
     </div>
   );
 }
